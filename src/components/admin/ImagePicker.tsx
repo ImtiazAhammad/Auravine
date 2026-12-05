@@ -1,13 +1,15 @@
 'use client';
 
+import { Images, Upload } from 'lucide-react';
 import { useState } from 'react';
+import { cn } from '@/lib/utils';
 import { uploadImage } from '@/lib/admin/upload';
+import { button, errorText, inputClass } from './ui';
 import { useAdminApi } from './useAdminApi';
 
 interface MediaItem { id: string; path: string; public_url: string; alt?: { en?: string } | null }
 
-const inputClass =
-    'w-full rounded-md border border-border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring';
+export const IMAGE_TYPES = 'image/webp,image/png,image/jpeg,image/gif,image/svg+xml,image/avif';
 
 /** Upload a new image or pick one from the library; calls onPick with its URL or path. */
 export function LibraryPicker({ onPick }: { onPick: (url: string) => void }) {
@@ -45,26 +47,27 @@ export function LibraryPicker({ onPick }: { onPick: (url: string) => void }) {
     return (
         <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-                <label className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent">
-                    {busy ? 'Uploading…' : 'Upload image'}
-                    <input type="file" accept="image/webp,image/png,image/jpeg,image/gif,image/svg+xml,image/avif" className="sr-only" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />
+                <label className={cn(button('secondary', 'sm'), 'cursor-pointer has-[:focus-visible]:border-brand')}>
+                    <Upload className="size-3.5" aria-hidden />{busy ? 'Uploading…' : 'Upload image'}
+                    <input type="file" accept={IMAGE_TYPES} className="sr-only" disabled={busy} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
-                <button type="button" onClick={toggle} className="rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent">
-                    {open ? 'Hide library' : 'Choose from library'}
+                <button type="button" onClick={toggle} aria-expanded={open} className={button('ghost', 'sm')}>
+                    <Images className="size-3.5" aria-hidden />{open ? 'Hide library' : 'Choose from library'}
                 </button>
             </div>
-            {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
+            {error && <p role="alert" className={cn('text-sm', errorText)}>{error}</p>}
             {open && (
-                <ul className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto rounded-md border border-border p-2 sm:grid-cols-5">
+                <ul className="grid max-h-64 grid-cols-3 gap-2 overflow-y-auto rounded-lg border border-border bg-background p-2 sm:grid-cols-5">
+                    {items === null && !error && <li className="col-span-full px-1 py-2 text-sm text-muted-foreground">Loading images…</li>}
                     {(items ?? []).map((item) => (
                         <li key={item.id ?? item.path}>
-                            <button type="button" onClick={() => onPick(item.public_url)} className="block w-full overflow-hidden rounded border border-border hover:ring-2 hover:ring-ring" title={item.path}>
+                            <button type="button" onClick={() => onPick(item.public_url)} className="block w-full overflow-hidden rounded-md border border-border transition-shadow hover:ring-2 hover:ring-brand" title={item.alt?.en || item.path} aria-label={`Use ${item.alt?.en || item.path}`}>
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img src={item.public_url} alt={item.alt?.en ?? ''} className="aspect-square w-full object-cover" loading="lazy" />
+                                <img src={item.public_url} alt="" className="aspect-square w-full object-cover" loading="lazy" />
                             </button>
                         </li>
                     ))}
-                    {items?.length === 0 && <li className="col-span-full text-sm text-muted-foreground">No images yet.</li>}
+                    {items?.length === 0 && <li className="col-span-full px-1 py-2 text-sm text-muted-foreground">No images yet.</li>}
                 </ul>
             )}
         </div>
@@ -73,12 +76,14 @@ export function LibraryPicker({ onPick }: { onPick: (url: string) => void }) {
 
 export function ImagePicker({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
     return (
-        <div className="space-y-1.5">
-            <span className="text-sm font-medium">{label}</span>
-            <input className={inputClass} type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://… or /path/in/public.webp" />
+        <div className="space-y-2">
+            <label className="block space-y-1.5">
+                <span className="block text-[13px] font-medium">{label}</span>
+                <input className={cn(inputClass, 'h-10')} type="text" value={value} onChange={(e) => onChange(e.target.value)} placeholder="https://… or /path/in/public.webp" />
+            </label>
             {value && (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={value} alt="" className="h-24 rounded border border-border object-cover" />
+                <img src={value} alt="" className="aspect-video w-full max-w-sm rounded-lg border border-border bg-muted object-cover" />
             )}
             <LibraryPicker onPick={onChange} />
         </div>
