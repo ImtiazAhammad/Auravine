@@ -1,11 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { saveMessage, techKey } from '@/lib/admin/messages';
-import { ConfirmDelete } from './ConfirmDelete';
 import { type SaveState, STATUS_OPTIONS, SelectField, TextField } from './fields';
+import { RecordRow } from './RecordRow';
+import { EmptyState, PageHeader, Segmented, button } from './ui';
 import { useAdminApi } from './useAdminApi';
+import { isChanged } from '@/lib/admin/view';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Item = Record<string, any>;
@@ -15,7 +18,7 @@ const KINDS: { value: Kind; label: string }[] = [
     { value: 'hard_skill', label: 'Hard skill' }, { value: 'soft_skill', label: 'Soft skill' },
 ];
 
-function TechRow({ item, kind: defaultKind, onDone }: { item: Item | null; kind: Kind; onDone: () => void }) {
+function TechRow({ item, kind: defaultKind, hidden, onDone, onCreated }: { item: Item | null; kind: Kind; hidden: boolean; onDone: () => void; onCreated?: (id: string) => void }) {
     const api = useAdminApi();
     const [id, setId] = useState<string | null>(item?.id ?? null);
     const [key, setKey] = useState<string>(item?.key ?? '');
@@ -30,6 +33,9 @@ function TechRow({ item, kind: defaultKind, onDone }: { item: Item | null; kind:
     const [level, setLevel] = useState<string>(item?.extra?.level ?? '');
     const [state, setState] = useState<SaveState>({ kind: 'idle' });
     const skill = kind === 'hard_skill' || kind === 'soft_skill';
+    const values = { kind, name, icon, category, url, status, order, description, level };
+    const [saved, setSaved] = useState(values);
+    const dirty = isChanged(saved, values);
 
     async function save() {
         if (!name.trim()) return setState({ kind: 'error', message: 'Name is required' });
@@ -46,6 +52,8 @@ function TechRow({ item, kind: defaultKind, onDone }: { item: Item | null; kind:
             const result = (await api.send(id ? 'PUT' : 'POST', id ? `/tech-items/${id}` : '/tech-items', payload)) as { item: Item; revalidated: boolean };
             setId(result.item.id);
             setKey(payload.key);
+            setSaved(values);
+            if (!item) onCreated?.(result.item.id);
             setState({ kind: 'ok', message: saveMessage(result.revalidated) });
         } catch (e) {
             setState({ kind: 'error', message: (e as Error).message });
@@ -64,8 +72,11 @@ function TechRow({ item, kind: defaultKind, onDone }: { item: Item | null; kind:
     }
 
     return (
-        <li className="space-y-3 rounded-xl border border-border p-4">
-            <div className="grid gap-3 sm:grid-cols-3">
+        <RecordRow
+            title={name || 'New item'} meta={[category, level, `Order ${order || 0}`].filter(Boolean).join(' · ')}
+            status={status} isNew={!item} hidden={hidden} dirty={dirty} state={state} onSave={save} onDelete={remove}
+        >
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <TextField label="Name" value={name} onChange={setName} />
                 <SelectField label="Kind" value={kind} onChange={setKind} options={KINDS} />
                 <TextField label="Category" value={category} onChange={setCategory} />
@@ -73,44 +84,32 @@ function TechRow({ item, kind: defaultKind, onDone }: { item: Item | null; kind:
                 {!skill && <TextField label="Website" value={url} onChange={setUrl} />}
                 {skill && <TextField label="Level" value={level} onChange={setLevel} hint="For example expert" />}
                 <SelectField label="Visibility" value={status} onChange={setStatus} options={STATUS_OPTIONS} />
-                <TextField label="Sort order" value={order} onChange={setOrder} />
+                <TextField label="Sort order" value={order} onChange={setOrder} inputMode="numeric" />
             </div>
             {skill && <TextField label="Description" value={description} onChange={setDescription} multiline />}
-            <div className="flex flex-wrap items-center gap-3">
-                <button type="button" onClick={save} disabled={state.kind === 'saving'} className="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground disabled:opacity-50">
-                    {state.kind === 'saving' ? 'Saving…' : 'Save'}
-                </button>
-                <ConfirmDelete onConfirm={remove} />
-                <p role={state.kind === 'error' ? 'alert' : 'status'} className={state.kind === 'error' ? 'text-sm text-red-500' : 'text-sm text-muted-foreground'}>
-                    {state.kind === 'ok' || state.kind === 'error' ? state.message : ''}
-                </p>
-            </div>
-        </li>
+        </RecordRow>
     );
 }
 
 export function TechManager({ items }: { items: Item[] }) {
     const router = useRouter();
     const [filter, setFilter] = useState<Kind>('tech');
-    const [adding, setAdding] = useState<number[]>([]);
+    const [adding, setAdding] = useState<{ n: number; kind: Kind }[]>([]);
+    const [created, setCreated] = useState<string[]>([]);
+    const add = <button type="button" onClick={() => setAdding([{ n: Date.now(), kind: filter }, ...adding])} className={button('primary')}><Plus className="size-4" aria-hidden />Add item</button>;
+    const existing = items.filter((i) => !created.includes(i.id));
+    const empty = !existing.some((i) => i.kind === filter) && !adding.some((a) => a.kind === filter);
     return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <h1 className="text-2xl font-black tracking-tight">Tech, tools and skills</h1>
-                <button type="button" onClick={() => setAdding([...adding, Date.now()])} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-accent">Add item</button>
-            </div>
-            <div role="tablist" className="flex flex-wrap gap-2">
-                {KINDS.map((k) => (
-                    <button key={k.value} type="button" role="tab" aria-selected={filter === k.value} onClick={() => setFilter(k.value)}
-                        className={filter === k.value ? 'rounded-md bg-primary px-3 py-1.5 text-sm text-primary-foreground' : 'rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent'}>
-                        {k.label} ({items.filter((i) => i.kind === k.value).length})
-                    </button>
-                ))}
-            </div>
-            <ul className="space-y-4">
-                {adding.map((n) => <TechRow key={n} item={null} kind={filter} onDone={() => setAdding(adding.filter((x) => x !== n))} />)}
-                {items.filter((i) => i.kind === filter).map((item) => <TechRow key={item.id} item={item} kind={filter} onDone={() => router.refresh()} />)}
+        <div className="space-y-5 pb-12">
+            <PageHeader title="Tech, tools and skills" description="The technology names and skills listed on the public site." actions={add} />
+            <Segmented label="Kind" value={filter} onChange={setFilter}
+                options={KINDS.map((k) => ({ value: k.value, label: `${k.label} (${items.filter((i) => i.kind === k.value).length})` }))} />
+            {/* Every row stays mounted and is only hidden, so switching kinds keeps unsaved typing. */}
+            <ul className="space-y-2">
+                {adding.map((a) => <TechRow key={a.n} item={null} kind={a.kind} hidden={a.kind !== filter} onCreated={(id) => setCreated((c) => [...c, id])} onDone={() => setAdding((all) => all.filter((x) => x.n !== a.n))} />)}
+                {existing.map((item) => <TechRow key={item.id} item={item} kind={item.kind} hidden={item.kind !== filter} onDone={() => router.refresh()} />)}
             </ul>
+            {empty && <EmptyState title="Nothing of this kind yet" action={add} />}
         </div>
     );
 }
